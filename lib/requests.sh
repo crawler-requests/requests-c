@@ -53,13 +53,26 @@ _ensure_requests_cli() {
     mkdir -p "$dest_dir"
     echo "requests: downloading $url" >&2
     if command -v curl >/dev/null 2>&1; then
-        curl -fsSL -o "$dest_dir/requests-cli" "$url" || cli=""
+        curl -fsSL --connect-timeout 15 --max-time 300 --retry 3 --retry-all-errors -o "$dest_dir/requests-cli" "$url" || cli=""
     elif command -v wget >/dev/null 2>&1; then
-        wget -qO "$dest_dir/requests-cli" "$url" || cli=""
+        wget -q -T 300 -t 3 -O "$dest_dir/requests-cli" "$url" || cli=""
     else
         cli=""
     fi
     if [ -x "$dest_dir/requests-cli" ]; then
+        # Fetch libcurl-impersonate from the same Release so fingerprinting works.
+        local lc="$dest_dir/libcurl-impersonate.so.4.8.0"
+        if [ ! -f "$lc" ]; then
+            local lc_url="${REQUESTS_RELEASE_BASE}/libcurl-impersonate.so.4.8.0"
+            echo "requests: downloading $lc_url" >&2
+            if command -v curl >/dev/null 2>&1; then
+                curl -fsSL --connect-timeout 15 --max-time 300 --retry 3 --retry-all-errors -o "$lc" "$lc_url" || true
+            elif command -v wget >/dev/null 2>&1; then
+                wget -q -T 300 -t 3 -O "$lc" "$lc_url" || true
+            fi
+            [ -f "$lc" ] && ln -sf libcurl-impersonate.so.4.8.0 "$dest_dir/libcurl-impersonate.so"
+            [ -f "$lc" ] && ln -sf libcurl-impersonate.so.4.8.0 "$dest_dir/libcurl-impersonate.so.4"
+        fi
         echo "$dest_dir/requests-cli"; return
     fi
     # Self-build fallback (offline / no prebuilt platform)
